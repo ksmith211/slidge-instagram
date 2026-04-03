@@ -5,7 +5,11 @@ from importlib.metadata import PackageNotFoundError, version
 
 from slidge import entrypoint
 
-from . import command, config, contact, gateway, group, session
+from .compat import patch_mauigpapi
+
+patch_mauigpapi()
+
+from . import command, config, contact, gateway, group, session  # noqa: E402
 
 try:
     __version__ = version("slidge-instagram")
@@ -23,6 +27,7 @@ def main() -> None:
 __all__ = (
     "__version__",
     "command",
+    "compat",
     "config",
     "contact",
     "gateway",
