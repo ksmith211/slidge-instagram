@@ -13,6 +13,8 @@ Main files:
 - `slidge_instagram/command.py`: follow-up commands for 2FA, challenge codes, and manual resync
 - `docker-compose.yml`: local test stack with Prosody and the bridge
 - `Dockerfile`: bridge image build
+- `helm/slidge-instagram`: Kubernetes deployment chart for Prosody, the bridge, ingress, TLS, and TCP `5222`
+- `docs/kubernetes/README.md`: cluster-specific deployment/debug notes from this environment
 
 ## Local Runtime Model
 
@@ -27,6 +29,34 @@ The compose stack assumes the standard slidge Prosody dev image:
 `bridge` uses `network_mode: service:prosody`, so `localhost` inside the bridge container resolves to the Prosody container.
 
 Bridge state lives under `./persistent`.
+
+## Kubernetes Runtime Model
+
+The Helm chart deploys Prosody and the bridge as separate pods, so Prosody must listen on the pod network for component traffic.
+
+Important defaults in the chart:
+
+- namespace: `slidge`
+- XMPP domain / ingress host: `instagram.jenseits.link`
+- direct client transport: `5222` with STARTTLS
+- HTTPS transports:
+  - `/http-bind`
+  - `/xmpp-websocket`
+- component JID: `slidge.instagram.jenseits.link`
+- upload service JID: `upload.instagram.jenseits.link`
+
+Current cluster facts observed during this session:
+
+- `kubectl` context: `kubernetes-admin@cluster.local`
+- ingress class: `nginx`
+- public ingress IP: `10.50.40.88`
+- available cluster issuer: `letsencrypt-prod`
+
+Registry note:
+
+- The bridge image is configured for `registry.jenseits.link/vsphere/slidge-instagram`.
+- The chart supports `image.pullSecrets` and can also generate a registry secret from `image.registryAuth`.
+- A valid GitLab `read_registry` credential is still required when the registry is private.
 
 ## Fast Debug Loop
 
@@ -56,6 +86,8 @@ uv venv .venv
 uv pip install --python .venv/bin/python -e '.[dev]'
 .venv/bin/python -m compileall slidge_instagram
 .venv/bin/pytest
+helm lint ./helm/slidge-instagram
+helm template slidge-instagram ./helm/slidge-instagram -n slidge
 ```
 
 ## Gajim Test Flow

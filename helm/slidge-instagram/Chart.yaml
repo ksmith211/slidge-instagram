@@ -1,0 +1,7 @@
+apiVersion: v2
+name: slidge-instagram
+description: Deploy the slidge-based Instagram XMPP bridge with Prosody, TLS, and internet-facing ingress.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+

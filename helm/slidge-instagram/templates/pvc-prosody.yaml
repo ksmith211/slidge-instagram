@@ -1,0 +1,18 @@
+{{- if .Values.prosody.persistence.enabled }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "slidge-instagram.fullname" . }}-prosody
+  labels:
+    {{- include "slidge-instagram.labels" . | nindent 4 }}
+spec:
+  accessModes:
+    {{- toYaml .Values.prosody.persistence.accessModes | nindent 4 }}
+  resources:
+    requests:
+      storage: {{ .Values.prosody.persistence.size }}
+  {{- with .Values.prosody.persistence.storageClass }}
+  storageClassName: {{ . }}
+  {{- end }}
+{{- end }}
+

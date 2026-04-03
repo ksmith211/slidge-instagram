@@ -1,0 +1,54 @@
+{{- if .Values.ingress.nginxTcp.enabled }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "slidge-instagram.fullname" . }}-tcp-hook
+  labels:
+    {{- include "slidge-instagram.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 3
+  ttlSecondsAfterFinished: 300
+  template:
+    metadata:
+      labels:
+        {{- include "slidge-instagram.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: ingress-nginx-tcp-hook
+    spec:
+      restartPolicy: OnFailure
+      serviceAccountName: {{ include "slidge-instagram.fullname" . }}-tcp-hook
+      containers:
+        - name: patch-ingress-nginx
+          image: {{ .Values.ingress.nginxTcp.jobImage | quote }}
+          imagePullPolicy: IfNotPresent
+          command:
+            - /bin/sh
+            - -ec
+            - |
+              namespace="{{ .Values.ingress.nginxTcp.namespace }}"
+              configmap="{{ .Values.ingress.nginxTcp.configMapName }}"
+              service="{{ .Values.ingress.nginxTcp.controllerServiceName }}"
+              target="{{ .Release.Namespace }}/{{ include "slidge-instagram.prosodyServiceName" . }}:{{ .Values.xmpp.c2sPort }}"
+
+              kubectl -n "${namespace}" get configmap "${configmap}" >/dev/null 2>&1 || kubectl -n "${namespace}" create configmap "${configmap}"
+              kubectl -n "${namespace}" patch configmap "${configmap}" --type merge -p "{\"data\":{\"{{ .Values.xmpp.c2sPort }}\":\"${target}\"}}"
+
+              if kubectl -n "${namespace}" get service "${service}" -o jsonpath='{range .spec.ports[*]}{.port}{"\n"}{end}' | grep -qx '{{ .Values.xmpp.c2sPort }}'; then
+                exit 0
+              fi
+
+              kubectl -n "${namespace}" patch service "${service}" --type json -p='[
+                {
+                  "op":"add",
+                  "path":"/spec/ports/-",
+                  "value":{
+                    "name":"{{ .Values.ingress.nginxTcp.controllerServicePortName }}",
+                    "port":{{ .Values.xmpp.c2sPort }},
+                    "protocol":"TCP",
+                    "targetPort":{{ .Values.xmpp.c2sPort }}
+                  }
+                }
+              ]'
+{{- end }}

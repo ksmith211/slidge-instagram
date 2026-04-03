@@ -1,0 +1,24 @@
+slidge-instagram is configured for both standard XMPP c2s and HTTPS-based XMPP access.
+
+Release namespace: {{ .Release.Namespace }}
+XMPP domain: {{ .Values.xmpp.domain }}
+Gateway component: {{ include "slidge-instagram.componentJid" . }}
+
+Direct XMPP:
+  JID: <username>@{{ .Values.xmpp.domain }}
+  Host: {{ include "slidge-instagram.ingressHost" . }}
+  Port: {{ .Values.xmpp.c2sPort }}
+  Security: STARTTLS
+
+HTTPS endpoints:
+  BOSH: https://{{ include "slidge-instagram.ingressHost" . }}/http-bind
+  WebSocket: wss://{{ include "slidge-instagram.ingressHost" . }}/xmpp-websocket
+
+Secret name: {{ include "slidge-instagram.authSecretName" . }}
+If the username/password were auto-generated, retrieve them with:
+  kubectl -n {{ .Release.Namespace }} get secret {{ include "slidge-instagram.authSecretName" . }} -o jsonpath='{.data.xmpp-username}' | base64 -d
+  kubectl -n {{ .Release.Namespace }} get secret {{ include "slidge-instagram.authSecretName" . }} -o jsonpath='{.data.xmpp-password}' | base64 -d
+
+Important:
+  - {{ include "slidge-instagram.ingressHost" . }} must resolve to your ingress address before the TLS certificate can become Ready.
+  - Standard XMPP clients should use port {{ .Values.xmpp.c2sPort }}. Port 443 is only for clients that support BOSH or WebSocket.

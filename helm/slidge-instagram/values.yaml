@@ -1,0 +1,80 @@
+nameOverride: ""
+fullnameOverride: ""
+
+image:
+  repository: registry.jenseits.link/vsphere/slidge-instagram
+  tag: latest
+  pullPolicy: IfNotPresent
+  pullSecrets: []
+  registryAuth:
+    enabled: false
+    secretName: ""
+    server: registry.jenseits.link
+    username: ""
+    password: ""
+    email: ""
+
+prosody:
+  image:
+    repository: codeberg.org/slidge/prosody-slidge-dev
+    tag: latest
+    pullPolicy: IfNotPresent
+  logLevel: info
+  archiveExpiresAfter: 1w
+  httpFileShareDailyQuotaBytes: 1073741824
+  httpFileShareSizeLimitBytes: 104857600
+  persistence:
+    enabled: true
+    storageClass: hdd-sc
+    size: 8Gi
+    accessModes:
+      - ReadWriteOnce
+  resources: {}
+
+bridge:
+  debug: false
+  contactHistoryLimit: 20
+  persistence:
+    enabled: true
+    storageClass: hdd-sc
+    size: 8Gi
+    accessModes:
+      - ReadWriteOnce
+  resources: {}
+  extraEnv: []
+
+auth:
+  existingSecret: ""
+  username: ""
+  password: ""
+  componentSecret: ""
+
+xmpp:
+  domain: instagram.jenseits.link
+  componentSubdomain: slidge
+  uploadSubdomain: upload
+  c2sPort: 5222
+  componentPort: 5347
+  httpPort: 5280
+
+tls:
+  enabled: true
+  clusterIssuer: letsencrypt-prod
+  secretName: instagram-jenseits-link-tls
+  bootstrapSelfSigned: true
+
+ingress:
+  enabled: true
+  className: nginx
+  host: instagram.jenseits.link
+  annotations: {}
+  nginxTcp:
+    enabled: true
+    namespace: ingress-nginx
+    configMapName: tcp-services
+    controllerServiceName: ingress-nginx
+    controllerServicePortName: xmpp-c2s
+    jobImage: alpine/k8s:1.31.1
+
+service:
+  annotations: {}

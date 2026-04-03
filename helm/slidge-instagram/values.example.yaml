@@ -1,0 +1,24 @@
+xmpp:
+  domain: instagram.jenseits.link
+
+ingress:
+  host: instagram.jenseits.link
+
+auth:
+  username: change-this-to-a-long-random-username
+  password: change-this-to-a-long-random-password
+  componentSecret: change-this-to-a-long-random-component-secret
+
+image:
+  repository: registry.jenseits.link/vsphere/slidge-instagram
+  tag: latest
+  pullSecrets:
+    - name: slidge-instagram-registry
+  registryAuth:
+    enabled: false
+    server: registry.jenseits.link
+    username: gitlab-deploy-token-username
+    password: gitlab-deploy-token-password
+
+tls:
+  clusterIssuer: letsencrypt-prod

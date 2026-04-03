@@ -9,6 +9,7 @@ It is designed for local testing first:
 - Works with Gajim on the same machine
 - Instagram login through XMPP registration
 - 2FA and checkpoint follow-up through ad-hoc/chat commands
+- Helm chart for Kubernetes deployment behind `ingress-nginx`
 
 ## Current Scope
 
@@ -97,6 +98,23 @@ The bundled `docker-compose.yml` uses the standard slidge development Prosody im
 
 The bridge state is stored in [`persistent`](/Users/buliarous/slidge-instagram/persistent).
 
+## Kubernetes / Helm
+
+The repo includes a Helm chart at [`helm/slidge-instagram`](/Users/buliarous/slidge-instagram/helm/slidge-instagram).
+
+For normal XMPP clients, use `5222` with STARTTLS.
+Port `443` is supported for BOSH/WebSocket clients only, via:
+
+- `https://instagram.jenseits.link/http-bind`
+- `wss://instagram.jenseits.link/xmpp-websocket`
+
+Deployment notes, cluster context, and pull-secret instructions are in
+[`docs/kubernetes/README.md`](/Users/buliarous/slidge-instagram/docs/kubernetes/README.md).
+An example values file lives at
+[`values.example.yaml`](/Users/buliarous/slidge-instagram/helm/slidge-instagram/values.example.yaml).
+The chart can either use an existing `imagePullSecrets` entry or generate its own
+`kubernetes.io/dockerconfigjson` secret from `image.registryAuth`.
+
 ## Useful Commands
 
 ```bash
@@ -106,6 +124,8 @@ docker compose logs -f prosody
 docker compose exec bridge sh
 .venv/bin/python -m compileall slidge_instagram
 .venv/bin/pytest
+helm lint ./helm/slidge-instagram
+helm template slidge-instagram ./helm/slidge-instagram -n slidge
 ```
 
 ## GitLab CI

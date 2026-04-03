@@ -1,0 +1,89 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "slidge-instagram.fullname" . }}-bridge
+  labels:
+    {{- include "slidge-instagram.labels" . | nindent 4 }}
+    app.kubernetes.io/component: bridge
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "slidge-instagram.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: bridge
+  template:
+    metadata:
+      annotations:
+        checksum/auth-secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
+      labels:
+        {{- include "slidge-instagram.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: bridge
+    spec:
+      {{- include "slidge-instagram.imagePullSecrets" . | nindent 6 }}
+      initContainers:
+        - name: wait-for-prosody
+          image: busybox:1.36.1
+          command:
+            - /bin/sh
+            - -ec
+            - |
+              for _ in $(seq 1 120); do
+                nc -z {{ include "slidge-instagram.prosodyServiceName" . }} {{ .Values.xmpp.componentPort }} && exit 0
+                sleep 2
+              done
+              echo "Prosody component port did not become ready in time" >&2
+              exit 1
+      containers:
+        - name: bridge
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          env:
+            - name: SLIDGE_JID
+              value: {{ include "slidge-instagram.componentJid" . | quote }}
+            - name: SLIDGE_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "slidge-instagram.authSecretName" . }}
+                  key: component-secret
+            - name: SLIDGE_SERVER
+              value: {{ include "slidge-instagram.prosodyServiceName" . | quote }}
+            - name: SLIDGE_PORT
+              value: {{ .Values.xmpp.componentPort | quote }}
+            - name: SLIDGE_HOME_DIR
+              value: {{ include "slidge-instagram.bridgeHomeDir" . | quote }}
+            - name: SLIDGE_UPLOAD_SERVICE
+              value: {{ include "slidge-instagram.uploadJid" . | quote }}
+            - name: SLIDGE_DEBUG
+              value: {{ ternary "1" "0" .Values.bridge.debug | quote }}
+            - name: SLIDGE_CONTACT_HISTORY_LIMIT
+              value: {{ .Values.bridge.contactHistoryLimit | quote }}
+          {{- with .Values.bridge.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          resources:
+            {{- toYaml .Values.bridge.resources | nindent 12 }}
+          volumeMounts:
+            - name: bridge-data
+              mountPath: {{ include "slidge-instagram.bridgeHomeDir" . }}
+          readinessProbe:
+            exec:
+              command:
+                - /bin/sh
+                - -ec
+                - pgrep -f 'slidge-instagram' >/dev/null
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          livenessProbe:
+            exec:
+              command:
+                - /bin/sh
+                - -ec
+                - pgrep -f 'slidge-instagram' >/dev/null
+            initialDelaySeconds: 30
+            periodSeconds: 30
+      volumes:
+        - name: bridge-data
+          persistentVolumeClaim:
+            claimName: {{ include "slidge-instagram.fullname" . }}-bridge
