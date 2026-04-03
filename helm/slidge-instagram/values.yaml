@@ -68,6 +68,7 @@ ingress:
   className: nginx
   host: instagram.jenseits.link
   publicUrl: ""
+  proxyBodySize: 100m
   annotations: {}
   nginxTcp:
     enabled: true

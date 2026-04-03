@@ -111,6 +111,19 @@ Once the bridge image pulls successfully:
 - Bridge service to browse/register in the client:
   - `slidge.instagram.jenseits.link`
 
+## Upload Size Limits
+
+The chart sets the ingress body size limit with `ingress.proxyBodySize`.
+By default it is `100m`, which matches the default Prosody file upload cap.
+
+If clients hit HTTP `413 Request Entity Too Large` while uploading media, increase:
+
+```bash
+helm upgrade --install slidge-instagram ./helm/slidge-instagram \
+  -n slidge \
+  --set-string ingress.proxyBodySize='200m'
+```
+
 ## Debug Commands
 
 ```bash

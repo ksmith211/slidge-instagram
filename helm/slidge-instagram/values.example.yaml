@@ -4,6 +4,7 @@ xmpp:
 ingress:
   host: instagram.jenseits.link
   publicUrl: https://instagram.jenseits.link/
+  proxyBodySize: 100m
 
 auth:
   username: change-this-to-a-long-random-username
