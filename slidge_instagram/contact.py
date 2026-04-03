@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 from slidge import LegacyContact, LegacyRoster
 from slidge.util.types import Avatar
 from slixmpp.exceptions import XMPPError
+from sqlalchemy.orm import Session as OrmSession
 
 if TYPE_CHECKING:
     from mauigpapi.types import BaseResponseUser
@@ -40,6 +41,29 @@ class Contact(LegacyContact[int]):
         self.session.cache_user(user)
         await self.update_info()
 
+    async def publish_roster_metadata(self) -> None:
+        if not self.is_friend or not self.added_to_roster:
+            return
+        await self.session.xmpp.pubsub.broadcast_avatar(
+            self.jid.bare,
+            self.session.user_jid,
+            self.get_cached_avatar(),
+        )
+        self.session.xmpp.pubsub.broadcast_nick(
+            self.session.user_jid,
+            self.jid.bare,
+            self.name or None,
+        )
+
+    async def add_to_roster(self, force: bool = False) -> None:
+        was_added = self.added_to_roster
+        await super().add_to_roster(force=force)
+        if not self.added_to_roster:
+            return
+        if force or not was_added:
+            await self.publish_roster_metadata()
+            await self.session.backfill_contact_history(self.legacy_id)
+
 
 class Roster(LegacyRoster[int, Contact]):
     session: Session
@@ -50,6 +74,13 @@ class Roster(LegacyRoster[int, Contact]):
             contact = await self.by_legacy_id(user.pk)
             await contact.refresh_from_user(user)
             yield contact
+
+    async def _fill(self, orm: OrmSession) -> None:
+        await super()._fill(orm)
+        for user in self.session.iter_dm_contacts():
+            contact = await self.by_legacy_id(user.pk)
+            await contact.publish_roster_metadata()
+            await self.session.backfill_contact_history(contact.legacy_id)
 
     async def legacy_id_to_jid_username(self, legacy_id: int) -> str:
         return _jid_username_for_legacy_id(legacy_id)

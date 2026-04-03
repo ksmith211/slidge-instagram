@@ -162,6 +162,11 @@ class Session(BaseSession[str, Recipient]):
         return cast(dict[str, Any], self._module_data.get("auth_inputs") or {})
 
     @property
+    def history_synced_threads(self) -> set[str]:
+        thread_ids = self._module_data.get("history_synced_threads") or []
+        return {str(thread_id) for thread_id in cast(list[str], thread_ids)}
+
+    @property
     def instagram_pk(self) -> int:
         if self.contacts.user_legacy_id is None:
             raise RuntimeError("Instagram user ID is not known yet")
@@ -278,6 +283,21 @@ class Session(BaseSession[str, Recipient]):
             data.pop("auth_inputs", None)
         self.legacy_module_data_set(data)
 
+    def _set_history_synced_threads(self, thread_ids: set[str]) -> None:
+        data = self._module_data
+        if thread_ids:
+            data["history_synced_threads"] = sorted(thread_ids)
+        else:
+            data.pop("history_synced_threads", None)
+        self.legacy_module_data_set(data)
+
+    def _mark_history_synced(self, thread_id: str) -> None:
+        thread_ids = self.history_synced_threads
+        if thread_id in thread_ids:
+            return
+        thread_ids.add(thread_id)
+        self._set_history_synced_threads(thread_ids)
+
     def store_two_factor_input(self, code: str, is_totp: bool) -> None:
         inputs = self.auth_inputs
         inputs["two_factor_code"] = code
@@ -370,6 +390,7 @@ class Session(BaseSession[str, Recipient]):
         self.state = AndroidState()
         username = (self.user.registration_form.get("username") or self.user_jid.bare).strip()
         self.state.device.generate(f"{self.user_jid.bare}:{username}")
+        self.state = cast(AndroidState, upgrade_android_state(self.state))
         self.legacy_module_data_clear()
 
     def _new_api(self) -> AndroidAPI:
@@ -623,6 +644,46 @@ class Session(BaseSession[str, Recipient]):
         resp = await self.client.get_thread(thread_id)
         self._cache_thread(resp.thread)
         return resp.thread
+
+    async def backfill_contact_history(self, legacy_user_id: int) -> int:
+        thread_id = self._direct_threads.get(legacy_user_id)
+        if thread_id is None:
+            return 0
+        return await self.backfill_thread_history(thread_id)
+
+    async def backfill_thread_history(self, thread_id: str) -> int:
+        if self.client is None or config.CONTACT_HISTORY_LIMIT <= 0:
+            return 0
+        if thread_id in self.history_synced_threads:
+            return 0
+
+        try:
+            resp = await self.client.get_thread(thread_id, limit=config.CONTACT_HISTORY_LIMIT)
+        except Exception:
+            self.log.warning("Failed to fetch Instagram history for %s", thread_id, exc_info=True)
+            return 0
+
+        self._cache_thread(resp.thread)
+        count = 0
+        items = sorted(resp.thread.items, key=lambda item: self._message_when(item))
+        for item in items:
+            if item.item_id is None or item.item_id in self._message_ids_seen:
+                continue
+            try:
+                self._remember_message_id(item.item_id)
+                await self._bridge_item_add(resp.thread, item)
+            except Exception:
+                self.log.warning(
+                    "Failed to backfill Instagram item %s in %s",
+                    item.item_id,
+                    thread_id,
+                    exc_info=True,
+                )
+            else:
+                count += 1
+
+        self._mark_history_synced(thread_id)
+        return count
 
     async def _recipient_for_thread(self, thread_id: str) -> Recipient:
         thread = await self.ensure_thread(thread_id)

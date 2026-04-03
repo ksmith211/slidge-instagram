@@ -8,7 +8,7 @@ Main files:
 
 - `slidge_instagram/gateway.py`: gateway metadata and registration fields
 - `slidge_instagram/session.py`: Instagram auth, inbox sync, send/receive mapping, MQTT loop
-- `slidge_instagram/contact.py`: 1:1 contact mapping
+- `slidge_instagram/contact.py`: 1:1 contact mapping, roster avatar publication, first-contact history sync
 - `slidge_instagram/group.py`: Instagram group DM to XMPP MUC mapping
 - `slidge_instagram/command.py`: follow-up commands for 2FA, challenge codes, and manual resync
 - `docker-compose.yml`: local test stack with Prosody and the bridge
@@ -70,6 +70,8 @@ uv pip install --python .venv/bin/python -e '.[dev]'
    - If Instagram does not send a code, check the Instagram app or web login review prompt and
      then run `challenge-code` with an empty code field to force a retry.
 5. Use `sync-instagram` after login if roster/MUC state needs a refresh.
+6. New DM contacts should arrive with recent history and avatar metadata; if not, inspect `bridge`
+   logs around `backfill` and `broadcast_avatar`.
 
 ## Important Implementation Notes
 
@@ -81,6 +83,8 @@ uv pip install --python .venv/bin/python -e '.[dev]'
 - Editing support is best effort. Treat regressions here as high-risk because the API is not especially stable.
 - The bridge normalizes saved `AndroidState.application` values on load so stale app profiles do not
   trigger Instagram's `web/unsupported_version` checkpoint page.
+- `.gitlab-ci.yml` is expected to lint/test first, then publish runtime images with commit, branch,
+  and default-branch tags to the GitLab container registry.
 
 ## Resetting State
 

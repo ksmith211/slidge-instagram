@@ -8,6 +8,11 @@ INITIAL_THREAD_MESSAGE_LIMIT__DOC = (
     "Number of recent messages requested alongside the initial inbox sync."
 )
 
+CONTACT_HISTORY_LIMIT = 20
+CONTACT_HISTORY_LIMIT__DOC = (
+    "How many recent DM messages to replay to XMPP when a contact is first added."
+)
+
 SEARCH_LIMIT = 10
 SEARCH_LIMIT__DOC = "Maximum number of Instagram user search results returned to XMPP."
 

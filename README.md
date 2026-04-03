@@ -68,6 +68,8 @@ attempt a normal username/password login first and only ask for more input if In
    - Run `sync-instagram` if you want to force a fresh inbox sync.
 
 After login, your Instagram 1:1 chats should appear as roster contacts and group DMs should appear as bookmarked MUCs.
+When a DM contact is first added to your roster, the bridge replays a recent slice of chat history
+and publishes the contact avatar so clients like Gajim can show their profile picture.
 
 ## Local Test Matrix
 
@@ -105,6 +107,21 @@ docker compose exec bridge sh
 .venv/bin/python -m compileall slidge_instagram
 .venv/bin/pytest
 ```
+
+## GitLab CI
+
+The repository includes a `.gitlab-ci.yml` pipeline that:
+
+- runs `ruff` and `pytest`
+- builds the runtime image on branch/tag pipelines
+- pushes image tags to the GitLab container registry
+
+Published tags:
+
+- `sha-<short commit>`
+- `<branch slug>` for branch pipelines
+- `latest` on the default branch
+- `<git tag>` on tag pipelines
 
 ## Notes and Limitations
 
