@@ -48,6 +48,16 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- default .Values.xmpp.domain .Values.ingress.host -}}
 {{- end -}}
 
+{{- define "slidge-instagram.publicHttpUrl" -}}
+{{- if .Values.ingress.publicUrl -}}
+{{- .Values.ingress.publicUrl -}}
+{{- else if .Values.tls.enabled -}}
+{{- printf "https://%s/" (include "slidge-instagram.ingressHost" .) -}}
+{{- else -}}
+{{- printf "http://%s/" (include "slidge-instagram.ingressHost" .) -}}
+{{- end -}}
+{{- end -}}
+
 {{- define "slidge-instagram.componentJid" -}}
 {{- printf "%s.%s" .Values.xmpp.componentSubdomain .Values.xmpp.domain -}}
 {{- end -}}

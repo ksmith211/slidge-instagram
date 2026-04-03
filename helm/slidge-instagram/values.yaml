@@ -67,6 +67,7 @@ ingress:
   enabled: true
   className: nginx
   host: instagram.jenseits.link
+  publicUrl: ""
   annotations: {}
   nginxTcp:
     enabled: true

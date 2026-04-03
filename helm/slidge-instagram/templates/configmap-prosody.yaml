@@ -22,6 +22,7 @@ data:
         "carbons",
         "smacks",
         "pep",
+        "privilege",
         "private",
         "blocklist",
         "vcard4",
@@ -57,6 +58,7 @@ data:
     component_ports = { {{ .Values.xmpp.componentPort }} }
     component_interfaces = { "*" }
     http_host = "{{ include "slidge-instagram.ingressHost" . }}"
+    http_external_url = "{{ include "slidge-instagram.publicHttpUrl" . }}"
     consider_bosh_secure = true
     consider_websocket_secure = true
     cross_domain_bosh = true
