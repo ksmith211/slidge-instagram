@@ -21,8 +21,28 @@ spec:
         {{- include "slidge-instagram.selectorLabels" . | nindent 8 }}
         app.kubernetes.io/component: bridge
     spec:
+      securityContext:
+        runAsUser: 10000
+        runAsGroup: 10000
+        fsGroup: 10000
+        fsGroupChangePolicy: OnRootMismatch
       {{- include "slidge-instagram.imagePullSecrets" . | nindent 6 }}
       initContainers:
+        - name: prepare-bridge-data
+          image: busybox:1.36.1
+          securityContext:
+            runAsUser: 0
+            runAsGroup: 0
+          command:
+            - /bin/sh
+            - -ec
+            - |
+              mkdir -p {{ include "slidge-instagram.bridgeHomeDir" . }}
+              chown -R 10000:10000 {{ include "slidge-instagram.bridgeHomeDir" . }}
+              chmod 0770 {{ include "slidge-instagram.bridgeHomeDir" . }}
+          volumeMounts:
+            - name: bridge-data
+              mountPath: /var/lib/slidge
         - name: wait-for-prosody
           image: busybox:1.36.1
           command:
@@ -66,13 +86,13 @@ spec:
             {{- toYaml .Values.bridge.resources | nindent 12 }}
           volumeMounts:
             - name: bridge-data
-              mountPath: {{ include "slidge-instagram.bridgeHomeDir" . }}
+              mountPath: /var/lib/slidge
           readinessProbe:
             exec:
               command:
                 - /bin/sh
                 - -ec
-                - pgrep -f 'slidge-instagram' >/dev/null
+                - pidof slidge-instagram >/dev/null || pidof python >/dev/null || pidof python3 >/dev/null
             initialDelaySeconds: 10
             periodSeconds: 20
           livenessProbe:
@@ -80,7 +100,7 @@ spec:
               command:
                 - /bin/sh
                 - -ec
-                - pgrep -f 'slidge-instagram' >/dev/null
+                - pidof slidge-instagram >/dev/null || pidof python >/dev/null || pidof python3 >/dev/null
             initialDelaySeconds: 30
             periodSeconds: 30
       volumes:

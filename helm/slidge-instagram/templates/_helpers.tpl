@@ -76,7 +76,7 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- if or .Values.image.pullSecrets .Values.image.registryAuth.enabled -}}
 imagePullSecrets:
 {{- range .Values.image.pullSecrets }}
-  {{- toYaml . | nindent 2 }}
+  - name: {{ .name }}
 {{- end }}
 {{- if .Values.image.registryAuth.enabled }}
   - name: {{ include "slidge-instagram.registryPullSecretName" $ }}
