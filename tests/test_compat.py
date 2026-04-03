@@ -1,7 +1,15 @@
+from types import SimpleNamespace
+
+from mauigpapi.state.application import AndroidApplication
 from mauigpapi.types.challenge import ChallengeContext
 from mauigpapi.types.login import LoginResponseUser
 
 import slidge_instagram
+from slidge_instagram.compat import (
+    INSTAGRAM_APP_VERSION,
+    INSTAGRAM_APP_VERSION_CODE,
+    upgrade_android_state,
+)
 
 
 def test_login_response_user_accepts_missing_total_igtv_videos() -> None:
@@ -31,3 +39,12 @@ def test_challenge_context_accepts_none_json() -> None:
     context = ChallengeContext.parse_json(None)
 
     assert context.step_name is None
+
+
+def test_upgrade_android_state_refreshes_application_profile() -> None:
+    state = SimpleNamespace(application=AndroidApplication())
+
+    upgrade_android_state(state)
+
+    assert state.application.APP_VERSION == INSTAGRAM_APP_VERSION
+    assert state.application.APP_VERSION_CODE == INSTAGRAM_APP_VERSION_CODE

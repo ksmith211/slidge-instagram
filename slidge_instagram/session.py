@@ -58,6 +58,7 @@ from slidge.util.types import (
 from slixmpp.exceptions import XMPPError
 
 from . import config
+from .compat import upgrade_android_state
 from .contact import Contact, Roster
 from .group import MUC, Bookmarks, Participant
 
@@ -239,12 +240,12 @@ class Session(BaseSession[str, Recipient]):
     def _load_state(self) -> AndroidState:
         serialized = self._module_data.get("state")
         if serialized:
-            return AndroidState.deserialize(serialized)
+            return cast(AndroidState, upgrade_android_state(AndroidState.deserialize(serialized)))
 
         state = AndroidState()
         username = (self.user.registration_form.get("username") or self.user_jid.bare).strip()
         state.device.generate(f"{self.user_jid.bare}:{username}")
-        return state
+        return cast(AndroidState, upgrade_android_state(state))
 
     def _persist_module_data(self, **updates: Any) -> None:
         data = self._module_data
@@ -372,6 +373,7 @@ class Session(BaseSession[str, Recipient]):
         self.legacy_module_data_clear()
 
     def _new_api(self) -> AndroidAPI:
+        self.state = cast(AndroidState, upgrade_android_state(self.state))
         return AndroidAPI(self.state, log=self.log.getChild("api"))
 
     def _install_mqtt(self) -> None:

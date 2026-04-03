@@ -56,6 +56,9 @@ Presence is intentionally minimal. Instagram presence is not treated as authorit
    - optional `two_factor_code`
    - optional `two_factor_method` (`totp` or `sms`)
 
+If your account does not use 2FA or SMS verification, leave the 2FA fields empty. The bridge will
+attempt a normal username/password login first and only ask for more input if Instagram demands it.
+
 6. If Instagram asks for more verification after registration:
 
    - Run the `2fa` command to submit a TOTP or SMS code.
@@ -107,6 +110,8 @@ docker compose exec bridge sh
 
 - Instagram challenge and 2FA flows are supported, but some Instagram challenges are out-of-band:
   you may need to approve the login in the Instagram app or on instagram.com before the bridge can continue.
+- The bridge upgrades older saved Instagram app profiles automatically to avoid the
+  `web/unsupported_version` checkpoint branch from stale `mauigpapi` defaults.
 - Editing is implemented as a best-effort feature against Instagram's history edit mechanism.
 - Group management actions such as kicking users, changing metadata, or leaving groups are not implemented yet.
 - Presence is intentionally not modeled as a real availability source.

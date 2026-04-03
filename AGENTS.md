@@ -63,6 +63,7 @@ uv pip install --python .venv/bin/python -e '.[dev]'
 1. Connect Gajim to `test@localhost` on `localhost:5222`.
 2. Browse `slidge.localhost`.
 3. Register with Instagram username and password.
+   Leave the optional 2FA field empty for accounts that use plain username/password login.
 4. If login pauses on verification, use:
    - `2fa`
    - `challenge-code`
@@ -78,6 +79,8 @@ uv pip install --python .venv/bin/python -e '.[dev]'
 - Instagram group DMs are mapped to private MUCs.
 - Presence is intentionally shallow and should stay that way unless there is a clear Instagram-side signal worth trusting.
 - Editing support is best effort. Treat regressions here as high-risk because the API is not especially stable.
+- The bridge normalizes saved `AndroidState.application` values on load so stale app profiles do not
+  trigger Instagram's `web/unsupported_version` checkpoint page.
 
 ## Resetting State
 
