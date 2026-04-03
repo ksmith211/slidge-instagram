@@ -1,0 +1,91 @@
+# AGENTS
+
+## What This Repository Contains
+
+This repo packages a slidge legacy module that exposes Instagram DMs over XMPP.
+
+Main files:
+
+- `slidge_instagram/gateway.py`: gateway metadata and registration fields
+- `slidge_instagram/session.py`: Instagram auth, inbox sync, send/receive mapping, MQTT loop
+- `slidge_instagram/contact.py`: 1:1 contact mapping
+- `slidge_instagram/group.py`: Instagram group DM to XMPP MUC mapping
+- `slidge_instagram/command.py`: follow-up commands for 2FA, challenge codes, and manual resync
+- `docker-compose.yml`: local test stack with Prosody and the bridge
+- `Dockerfile`: bridge image build
+
+## Local Runtime Model
+
+The compose stack assumes the standard slidge Prosody dev image:
+
+- XMPP user: `test@localhost`
+- XMPP password: `password`
+- component JID: `slidge.localhost`
+- component secret: `secret`
+- upload service: `upload.localhost`
+
+`bridge` uses `network_mode: service:prosody`, so `localhost` inside the bridge container resolves to the Prosody container.
+
+Bridge state lives under `./persistent`.
+
+## Fast Debug Loop
+
+Start everything:
+
+```bash
+docker compose up --build
+```
+
+Inspect logs:
+
+```bash
+docker compose logs -f bridge
+docker compose logs -f prosody
+```
+
+Get a shell in the bridge container:
+
+```bash
+docker compose exec bridge sh
+```
+
+Run local smoke checks without Docker:
+
+```bash
+uv venv .venv
+uv pip install --python .venv/bin/python -e '.[dev]'
+.venv/bin/python -m compileall slidge_instagram
+.venv/bin/pytest
+```
+
+## Gajim Test Flow
+
+1. Connect Gajim to `test@localhost` on `localhost:5222`.
+2. Browse `slidge.localhost`.
+3. Register with Instagram username and password.
+4. If login pauses on verification, use:
+   - `2fa`
+   - `challenge-code`
+5. Use `sync-instagram` after login if roster/MUC state needs a refresh.
+
+## Important Implementation Notes
+
+- Incoming realtime events come from `AndroidMQTT`.
+- HTTP API calls come from `AndroidAPI`.
+- Direct chats are mapped to roster contacts.
+- Instagram group DMs are mapped to private MUCs.
+- Presence is intentionally shallow and should stay that way unless there is a clear Instagram-side signal worth trusting.
+- Editing support is best effort. Treat regressions here as high-risk because the API is not especially stable.
+
+## Resetting State
+
+To force a clean bridge login, stop the stack and remove the persistent bridge state:
+
+```bash
+docker compose down
+rm -rf persistent/*
+mkdir -p persistent
+touch persistent/.gitkeep
+```
+
+That resets cached session state, thread cache, and the local slidge database.
