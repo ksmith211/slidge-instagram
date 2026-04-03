@@ -31,6 +31,7 @@ from mauigpapi.mqtt import (
 from mauigpapi.types import (
     ActivityIndicatorData,
     BaseResponseUser,
+    ChallengeStateResponse,
     MediaType,
     MessageSyncEvent,
     Operation,
@@ -68,6 +69,57 @@ Recipient = Contact | MUC
 SenderEntity = Contact | Participant
 
 URL_RE = re.compile(r"https?://[^\s]+")
+NON_CODE_CHALLENGE_STEPS = frozenset({"delta_login_review"})
+
+
+def _describe_challenge(challenge: ChallengeStateResponse | None) -> dict[str, Any]:
+    step_name = None if challenge is None else challenge.step_name
+    step_data = None if challenge is None else challenge.step_data
+    action = None if challenge is None else challenge.action
+    contact_point = None
+    if step_data is not None:
+        contact_point = step_data.contact_point or step_data.email
+
+    if step_name == "delta_login_review":
+        instructions = (
+            "Instagram wants you to confirm this login in the Instagram app or on instagram.com. "
+            "Approve it there, then run `challenge-code` again and leave the code blank to retry."
+        )
+    elif contact_point:
+        instructions = (
+            f"Instagram may send a verification code to {contact_point}. "
+            "Check that inbox, then run `challenge-code`. "
+            "If you approve the login inside Instagram instead, run `challenge-code` again "
+            "and leave the code blank to retry."
+        )
+    elif step_name == "select_verify_method":
+        instructions = (
+            "Instagram is still setting up the verification method for this login. "
+            "Check the Instagram app, email, and SMS for the next prompt, then run "
+            "`challenge-code`. If you approve the login in-app, run `challenge-code` again "
+            "and leave the code blank to retry."
+        )
+    else:
+        instructions = (
+            "Instagram is asking for additional verification. Check the Instagram app, "
+            "your email inbox, and SMS for a suspicious-login prompt or verification code. "
+            "Then run `challenge-code` with the code, or leave it blank to retry after "
+            "approving the login elsewhere."
+        )
+
+    pending: dict[str, Any] = {
+        "type": "challenge",
+        "step_name": step_name,
+        "instructions": instructions,
+        "allow_retry_without_code": step_name in NON_CODE_CHALLENGE_STEPS or not contact_point,
+    }
+    if action:
+        pending["action"] = action
+    if contact_point:
+        pending["contact_point"] = contact_point
+    if step_data is not None and step_data.choice:
+        pending["choice"] = step_data.choice
+    return pending
 
 
 class Session(BaseSession[str, Recipient]):
@@ -235,6 +287,9 @@ class Session(BaseSession[str, Recipient]):
         inputs = self.auth_inputs
         inputs["challenge_code"] = code
         self._set_auth_inputs(inputs)
+
+    def clear_challenge_input(self) -> None:
+        self._pop_auth_input("challenge_code", None)
 
     def _pop_auth_input(self, key: str, default: Any = None) -> Any:
         inputs = self.auth_inputs
@@ -437,6 +492,8 @@ class Session(BaseSession[str, Recipient]):
                     is_totp=supplied_2fa_is_totp,
                 )
             except (IGBad2FACodeError, IGResponseError) as code_exc:
+                self._pop_auth_input("two_factor_code", None)
+                self._pop_auth_input("two_factor_is_totp", None)
                 raise XMPPError(
                     "not-authorized",
                     f"Instagram rejected the 2FA code: {code_exc}",
@@ -451,7 +508,10 @@ class Session(BaseSession[str, Recipient]):
         except IGChallengeError as exc:
             return await self._resolve_challenge(api, exc, supplied_challenge)
 
-        user = await api.current_user()
+        try:
+            user = await api.current_user()
+        except IGChallengeError as exc:
+            return await self._resolve_challenge(api, exc, supplied_challenge)
         self._set_pending_auth(None)
         self._set_auth_inputs(None)
         return user.user
@@ -473,6 +533,7 @@ class Session(BaseSession[str, Recipient]):
                 await api.challenge_send_security_code(supplied_code)
                 user = await api.current_user()
             except Exception as challenge_exc:
+                self.clear_challenge_input()
                 raise XMPPError(
                     "not-authorized",
                     f"Instagram rejected the challenge code: {challenge_exc}",
@@ -486,12 +547,16 @@ class Session(BaseSession[str, Recipient]):
             user = await api.current_user()
         except IGChallengeError:
             challenge = api.state.challenge
-            step_name = None if challenge is None else challenge.step_name
-            self._set_pending_auth({"type": "challenge", "step_name": step_name})
+            if challenge is None:
+                try:
+                    challenge = await api.challenge_get_state()
+                except Exception:
+                    self.log.debug("Fetching Instagram challenge state failed", exc_info=True)
+            pending = _describe_challenge(challenge)
+            self._set_pending_auth(pending)
             raise XMPPError(
                 "not-authorized",
-                "Instagram requires an additional challenge code. "
-                "Use the `challenge-code` command.",
+                pending["instructions"],
             ) from exc
         else:
             self._set_pending_auth(None)

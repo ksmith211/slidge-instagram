@@ -78,23 +78,29 @@ class SubmitChallengeCode(_InstagramCommand):
     async def run(self, session: Session | None, _ifrom: JID, *_args: str) -> Form:
         assert session is not None
         pending = session.pending_auth
-        instructions = "Enter the security code that Instagram sent you by email or SMS."
+        instructions = (
+            "Enter the security code that Instagram sent you. "
+            "If you approved the login in the Instagram app or on the web instead, "
+            "leave the code blank to retry."
+        )
         if pending and pending.get("type") == "challenge":
+            instructions = pending.get("instructions") or instructions
             step_name = pending.get("step_name")
             if step_name:
                 instructions += f" Current challenge step: {step_name}."
         return Form(
             title="Instagram challenge",
             instructions=instructions,
-            fields=[FormField(var="code", label="Security code", required=True)],
+            fields=[FormField(var="code", label="Security code", required=False)],
             handler=self.finish,  # type: ignore[arg-type]
         )
 
     async def finish(self, form_values: dict, session: Session, _ifrom: JID) -> str:
         code = (form_values.get("code") or "").strip()
-        if not code:
-            raise ValueError("A challenge code is required.")
-        session.store_challenge_input(code)
+        if code:
+            session.store_challenge_input(code)
+        else:
+            session.clear_challenge_input()
         return await self._login_again(session)
 
 

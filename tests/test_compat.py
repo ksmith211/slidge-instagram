@@ -1,3 +1,4 @@
+from mauigpapi.types.challenge import ChallengeContext
 from mauigpapi.types.login import LoginResponseUser
 
 import slidge_instagram
@@ -23,3 +24,10 @@ def test_login_response_user_accepts_missing_total_igtv_videos() -> None:
 
     assert user.pk == 123
     assert user.total_igtv_videos == 0
+
+
+def test_challenge_context_accepts_none_json() -> None:
+    assert slidge_instagram.__version__
+    context = ChallengeContext.parse_json(None)
+
+    assert context.step_name is None

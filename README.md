@@ -60,6 +60,8 @@ Presence is intentionally minimal. Instagram presence is not treated as authorit
 
    - Run the `2fa` command to submit a TOTP or SMS code.
    - Run the `challenge-code` command for checkpoint/challenge flows.
+   - If Instagram wants an in-app approval or suspicious-login confirmation instead of a code,
+     approve it in Instagram first, then run `challenge-code` with the code left blank to retry.
    - Run `sync-instagram` if you want to force a fresh inbox sync.
 
 After login, your Instagram 1:1 chats should appear as roster contacts and group DMs should appear as bookmarked MUCs.
@@ -103,7 +105,8 @@ docker compose exec bridge sh
 
 ## Notes and Limitations
 
-- Instagram challenge and 2FA flows are supported, but Instagram may still block or rate-limit suspicious logins.
+- Instagram challenge and 2FA flows are supported, but some Instagram challenges are out-of-band:
+  you may need to approve the login in the Instagram app or on instagram.com before the bridge can continue.
 - Editing is implemented as a best-effort feature against Instagram's history edit mechanism.
 - Group management actions such as kicking users, changing metadata, or leaving groups are not implemented yet.
 - Presence is intentionally not modeled as a real availability source.

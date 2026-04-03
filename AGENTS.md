@@ -66,6 +66,8 @@ uv pip install --python .venv/bin/python -e '.[dev]'
 4. If login pauses on verification, use:
    - `2fa`
    - `challenge-code`
+   - If Instagram does not send a code, check the Instagram app or web login review prompt and
+     then run `challenge-code` with an empty code field to force a retry.
 5. Use `sync-instagram` after login if roster/MUC state needs a refresh.
 
 ## Important Implementation Notes
