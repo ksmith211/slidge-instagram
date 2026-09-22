@@ -1,0 +1,82 @@
+nameOverride: ""
+fullnameOverride: ""
+
+image:
+  repository: ghcr.io/your-org/slidge-instagram
+  tag: latest
+  pullPolicy: IfNotPresent
+  pullSecrets: []
+  registryAuth:
+    enabled: false
+    secretName: ""
+    server: ghcr.io
+    username: ""
+    password: ""
+    email: ""
+
+prosody:
+  image:
+    repository: codeberg.org/slidge/prosody-slidge-dev
+    tag: latest
+    pullPolicy: IfNotPresent
+  logLevel: info
+  archiveExpiresAfter: 1w
+  httpFileShareDailyQuotaBytes: 1073741824
+  httpFileShareSizeLimitBytes: 104857600
+  persistence:
+    enabled: true
+    storageClass: 
+    size: 8Gi
+    accessModes:
+      - ReadWriteOnce
+  resources: {}
+
+bridge:
+  debug: false
+  contactHistoryLimit: 20
+  persistence:
+    enabled: true
+    storageClass: 
+    size: 8Gi
+    accessModes:
+      - ReadWriteOnce
+  resources: {}
+  extraEnv: []
+
+auth:
+  existingSecret: ""
+  username: ""
+  password: ""
+  componentSecret: ""
+
+xmpp:
+  domain: chat.example.com
+  componentSubdomain: slidge
+  uploadSubdomain: upload
+  c2sPort: 5222
+  componentPort: 5347
+  httpPort: 5280
+
+tls:
+  enabled: true
+  clusterIssuer: letsencrypt-prod
+  secretName: slidge-instagram-tls
+  bootstrapSelfSigned: true
+
+ingress:
+  enabled: true
+  className: nginx
+  host: chat.example.com
+  publicUrl: ""
+  proxyBodySize: 100m
+  annotations: {}
+  nginxTcp:
+    enabled: true
+    namespace: ingress-nginx
+    configMapName: tcp-services
+    controllerServiceName: ingress-nginx
+    controllerServicePortName: xmpp-c2s
+    jobImage: alpine/k8s:1.31.1
+
+service:
+  annotations: {}

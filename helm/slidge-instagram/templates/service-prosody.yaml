@@ -1,0 +1,27 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "slidge-instagram.prosodyServiceName" . }}
+  labels:
+    {{- include "slidge-instagram.labels" . | nindent 4 }}
+  annotations:
+    {{- toYaml .Values.service.annotations | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "slidge-instagram.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: prosody
+  ports:
+    - name: xmpp-c2s
+      port: {{ .Values.xmpp.c2sPort }}
+      targetPort: xmpp-c2s
+      protocol: TCP
+    - name: xmpp-http
+      port: {{ .Values.xmpp.httpPort }}
+      targetPort: xmpp-http
+      protocol: TCP
+    - name: xmpp-comp
+      port: {{ .Values.xmpp.componentPort }}
+      targetPort: xmpp-comp
+      protocol: TCP
+

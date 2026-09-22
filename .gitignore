@@ -1,0 +1,10 @@
+.pytest_cache/
+.ruff_cache/
+.venv/
+__pycache__/
+*.pyc
+build/
+dist/
+*.egg-info/
+persistent/*
+!persistent/.gitkeep

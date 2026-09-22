@@ -1,0 +1,30 @@
+services:
+  bridge:
+    build:
+      context: .
+      target: runtime
+    container_name: slidge-instagram-bridge
+    depends_on:
+      prosody:
+        condition: service_started
+    environment:
+      SLIDGE_JID: slidge.localhost
+      SLIDGE_SECRET: secret
+      SLIDGE_SERVER: localhost
+      SLIDGE_PORT: "5347"
+      SLIDGE_HOME_DIR: /var/lib/slidge/slidge.localhost
+      SLIDGE_UPLOAD_SERVICE: upload.localhost
+      SLIDGE_DEBUG: "1"
+    network_mode: service:prosody
+    volumes:
+      - ./persistent:/var/lib/slidge/slidge.localhost
+
+  prosody:
+    image: codeberg.org/slidge/prosody-slidge-dev:latest
+    container_name: slidge-instagram-prosody
+    platform: linux/amd64
+    ports:
+      - "127.0.0.1:5222:5222"
+      - "127.0.0.1:5281:5281"
+      - "127.0.0.1:4444:4444"
+      - "127.0.0.1:8888:80"

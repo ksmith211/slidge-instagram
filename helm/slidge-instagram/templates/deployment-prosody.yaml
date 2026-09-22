@@ -1,0 +1,148 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "slidge-instagram.prosodyServiceName" . }}
+  labels:
+    {{- include "slidge-instagram.labels" . | nindent 4 }}
+    app.kubernetes.io/component: prosody
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "slidge-instagram.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: prosody
+  template:
+    metadata:
+      annotations:
+        checksum/auth-secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
+        checksum/prosody-config: {{ include (print $.Template.BasePath "/configmap-prosody.yaml") . | sha256sum }}
+      labels:
+        {{- include "slidge-instagram.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: prosody
+    spec:
+      securityContext:
+        fsGroup: 101
+        fsGroupChangePolicy: OnRootMismatch
+      {{- include "slidge-instagram.imagePullSecrets" . | nindent 6 }}
+      initContainers:
+        - name: install-prosody-modules
+          image: "{{ .Values.prosody.image.repository }}:{{ .Values.prosody.image.tag }}"
+          imagePullPolicy: {{ .Values.prosody.image.pullPolicy }}
+          command:
+            - /bin/sh
+            - -ec
+            - prosodyctl install mod_privilege
+          volumeMounts:
+            - name: prosody-data
+              mountPath: /var/lib/prosody
+        - name: render-prosody-config
+          image: "{{ .Values.prosody.image.repository }}:{{ .Values.prosody.image.tag }}"
+          imagePullPolicy: {{ .Values.prosody.image.pullPolicy }}
+          command:
+            - /bin/sh
+            - -ec
+            - |
+              escaped_secret="$(printf '%s' "${SLIDGE_COMPONENT_SECRET}" | sed 's/[\/&]/\\&/g')"
+              sed "s/__SLIDGE_COMPONENT_SECRET__/${escaped_secret}/g" /config/prosody.cfg.lua.tpl > /rendered/prosody.cfg.lua
+          env:
+            - name: SLIDGE_COMPONENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "slidge-instagram.authSecretName" . }}
+                  key: component-secret
+          volumeMounts:
+            - name: prosody-config-template
+              mountPath: /config
+            - name: prosody-config-rendered
+              mountPath: /rendered
+        - name: bootstrap-xmpp-user
+          image: "{{ .Values.prosody.image.repository }}:{{ .Values.prosody.image.tag }}"
+          imagePullPolicy: {{ .Values.prosody.image.pullPolicy }}
+          command:
+            - /bin/sh
+            - -ec
+            - |
+              domain_store="$(printf '%s' "${XMPP_DOMAIN}" | sed 's/\./%2e/g')"
+              mkdir -p "/var/lib/prosody/${domain_store}/accounts"
+              jid="${XMPP_USERNAME}@${XMPP_DOMAIN}"
+              if printf '%s\n%s\n' "${XMPP_PASSWORD}" "${XMPP_PASSWORD}" | prosodyctl adduser "${jid}" >/tmp/prosody-user.log 2>&1; then
+                cat /tmp/prosody-user.log
+                exit 0
+              fi
+              if grep -q "already exists" /tmp/prosody-user.log; then
+                printf '%s\n%s\n' "${XMPP_PASSWORD}" "${XMPP_PASSWORD}" | prosodyctl passwd "${jid}"
+                exit 0
+              fi
+              cat /tmp/prosody-user.log >&2
+              exit 1
+          env:
+            - name: XMPP_DOMAIN
+              value: {{ .Values.xmpp.domain | quote }}
+            - name: XMPP_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "slidge-instagram.authSecretName" . }}
+                  key: xmpp-username
+            - name: XMPP_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "slidge-instagram.authSecretName" . }}
+                  key: xmpp-password
+          volumeMounts:
+            - name: prosody-config-rendered
+              mountPath: /etc/prosody/prosody.cfg.lua
+              subPath: prosody.cfg.lua
+            - name: prosody-data
+              mountPath: /var/lib/prosody
+            - name: prosody-tls
+              mountPath: /etc/prosody/tls
+              readOnly: true
+      containers:
+        - name: prosody
+          image: "{{ .Values.prosody.image.repository }}:{{ .Values.prosody.image.tag }}"
+          imagePullPolicy: {{ .Values.prosody.image.pullPolicy }}
+          ports:
+            - name: xmpp-c2s
+              containerPort: {{ .Values.xmpp.c2sPort }}
+              protocol: TCP
+            - name: xmpp-http
+              containerPort: {{ .Values.xmpp.httpPort }}
+              protocol: TCP
+            - name: xmpp-comp
+              containerPort: {{ .Values.xmpp.componentPort }}
+              protocol: TCP
+          readinessProbe:
+            tcpSocket:
+              port: xmpp-c2s
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: xmpp-c2s
+            initialDelaySeconds: 20
+            periodSeconds: 20
+          resources:
+            {{- toYaml .Values.prosody.resources | nindent 12 }}
+          volumeMounts:
+            - name: prosody-config-rendered
+              mountPath: /etc/prosody/prosody.cfg.lua
+              subPath: prosody.cfg.lua
+            - name: prosody-data
+              mountPath: /var/lib/prosody
+            - name: prosody-tls
+              mountPath: /etc/prosody/tls
+              readOnly: true
+      volumes:
+        - name: prosody-config-template
+          configMap:
+            name: {{ include "slidge-instagram.fullname" . }}-prosody
+        - name: prosody-config-rendered
+          emptyDir: {}
+        - name: prosody-tls
+          secret:
+            secretName: {{ .Values.tls.secretName }}
+        - name: prosody-data
+          persistentVolumeClaim:
+            claimName: {{ include "slidge-instagram.fullname" . }}-prosody

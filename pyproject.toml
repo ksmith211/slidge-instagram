@@ -1,0 +1,44 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "slidge-instagram"
+version = "0.1.0"
+description = "A slidge-based Instagram DM bridge for XMPP"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "AGPL-3.0-or-later" }
+authors = [
+  { name = "slidge-instagram contributors" },
+]
+dependencies = [
+  "Pillow>=10,<12",
+  "mautrix-instagram @ git+https://github.com/mautrix/instagram.git@d3a3a100ddda25c0a68fc72281bd8c68e0705ac1",
+  "slidge @ git+https://codeberg.org/slidge/slidge.git@f30ed5f896934407f7dbcb9e02b8118bdd42d0f4",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8,<9",
+  "pytest-asyncio>=0.23,<0.24",
+  "ruff>=0.3,<0.6",
+]
+
+[project.scripts]
+slidge-instagram = "slidge_instagram:main"
+
+[tool.setuptools]
+include-package-data = true
+
+[tool.setuptools.packages.find]
+include = ["slidge_instagram*"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP"]

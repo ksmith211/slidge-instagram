@@ -1,0 +1,40 @@
+{{- if .Values.ingress.nginxTcp.enabled }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ include "slidge-instagram.fullname" . }}-tcp-hook
+  labels:
+    {{- include "slidge-instagram.labels" . | nindent 4 }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "slidge-instagram.fullname" . }}-tcp-hook
+  namespace: {{ .Values.ingress.nginxTcp.namespace }}
+  labels:
+    {{- include "slidge-instagram.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    verbs: ["get", "create", "patch", "update"]
+  - apiGroups: [""]
+    resources: ["services"]
+    verbs: ["get", "patch", "update"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "slidge-instagram.fullname" . }}-tcp-hook
+  namespace: {{ .Values.ingress.nginxTcp.namespace }}
+  labels:
+    {{- include "slidge-instagram.labels" . | nindent 4 }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "slidge-instagram.fullname" . }}-tcp-hook
+    namespace: {{ .Release.Namespace }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ include "slidge-instagram.fullname" . }}-tcp-hook
+{{- end }}
+

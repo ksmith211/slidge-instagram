@@ -1,0 +1,18 @@
+{{- if .Values.bridge.persistence.enabled }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "slidge-instagram.fullname" . }}-bridge
+  labels:
+    {{- include "slidge-instagram.labels" . | nindent 4 }}
+spec:
+  accessModes:
+    {{- toYaml .Values.bridge.persistence.accessModes | nindent 4 }}
+  resources:
+    requests:
+      storage: {{ .Values.bridge.persistence.size }}
+  {{- with .Values.bridge.persistence.storageClass }}
+  storageClassName: {{ . }}
+  {{- end }}
+{{- end }}
+
