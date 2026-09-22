@@ -481,9 +481,23 @@ class Session(BaseSession[str, Recipient]):
         )
         supplied_challenge = cast(str | None, self.auth_inputs.get("challenge_code"))
 
+        app = api.state.application
+        self.log.info(
+            "Using Instagram app profile version=%s code=%s bloks=%s capabilities=%s",
+            app.APP_VERSION,
+            app.APP_VERSION_CODE,
+            app.BLOKS_VERSION_ID,
+            app.CAPABILITIES,
+        )
         try:
             return (await api.current_user()).user
         except IGNotLoggedInError:
+            pass
+        except IGResponseError as exc:
+            self.log.warning(
+                "Instagram current_user preflight failed; continuing with login",
+                exc_info=exc,
+            )
             pass
         except IGChallengeError as exc:
             return await self._resolve_challenge(api, exc, supplied_challenge)
