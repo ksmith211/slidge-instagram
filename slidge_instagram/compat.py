@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 
+from mauigpapi.http import login as mauigpapi_login
 from mauigpapi.state.application import AndroidApplication
 from mauigpapi.types.challenge import ChallengeContext
 from mauigpapi.types.login import LoginResponseUser
@@ -17,6 +18,9 @@ DEFAULT_INSTAGRAM_BLOKS_VERSION_ID = (
     "0bc46a03e177bfc9bc8d611918815acf248fa9c77754d807d6a5951dc9ce9432"
 )
 DEFAULT_INSTAGRAM_CAPABILITIES = "3brTv10="
+DEFAULT_INSTAGRAM_DEVICE_DESCRIPTOR = (
+    "34/14; 480dpi; 1344x2992; Google/google; Pixel 8 Pro; husky; husky"
+)
 
 INSTAGRAM_APP_VERSION = os.getenv("SLIDGE_INSTAGRAM_APP_VERSION", DEFAULT_INSTAGRAM_APP_VERSION)
 INSTAGRAM_APP_VERSION_CODE = os.getenv(
@@ -27,6 +31,9 @@ INSTAGRAM_BLOKS_VERSION_ID = os.getenv(
     "SLIDGE_INSTAGRAM_BLOKS_VERSION_ID", DEFAULT_INSTAGRAM_BLOKS_VERSION_ID
 )
 INSTAGRAM_CAPABILITIES = os.getenv("SLIDGE_INSTAGRAM_CAPABILITIES", DEFAULT_INSTAGRAM_CAPABILITIES)
+INSTAGRAM_DEVICE_DESCRIPTOR = os.getenv(
+    "SLIDGE_INSTAGRAM_DEVICE_DESCRIPTOR", DEFAULT_INSTAGRAM_DEVICE_DESCRIPTOR
+)
 
 
 def _patched_login_response_user_deserialize(cls, data: JSON) -> LoginResponseUser:
@@ -73,6 +80,9 @@ def upgrade_android_state(state: object) -> object:
             CAPABILITIES=INSTAGRAM_CAPABILITIES,
         ),
     )
+    device = getattr(state, "device", None)
+    if device is not None:
+        setattr(device, "descriptor", INSTAGRAM_DEVICE_DESCRIPTOR)
     return state
 
 
@@ -86,4 +96,18 @@ def patch_mauigpapi() -> None:
     ChallengeContext.parse_json = classmethod(  # type: ignore[method-assign]
         _patched_challenge_context_parse_json
     )
+    # Instagram's current login endpoint expects country_codes[].source as an array;
+    # older mauigpapi sends a string, which can trigger a generic needs_upgrade gate.
+    if hasattr(mauigpapi_login, "json"):
+        original_dumps = mauigpapi_login.json.dumps
+
+        def _patched_dumps(obj, *args, **kwargs):
+            if isinstance(obj, list):
+                for item in obj:
+                    if isinstance(item, dict) and item.get("source") == "default":
+                        item["source"] = ["default"]
+                kwargs.setdefault("separators", (",", ":"))
+            return original_dumps(obj, *args, **kwargs)
+
+        mauigpapi_login.json.dumps = _patched_dumps
     _PATCHED = True
