@@ -4,7 +4,7 @@ fullnameOverride: ""
 image:
   repository: registry.jenseits.link/vsphere/slidge-instagram
   tag: latest
-  pullPolicy: IfNotPresent
+  pullPolicy: Always
   pullSecrets: []
   registryAuth:
     enabled: false
