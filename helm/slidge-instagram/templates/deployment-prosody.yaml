@@ -57,26 +57,32 @@ spec:
               mountPath: /config
             - name: prosody-config-rendered
               mountPath: /rendered
-        - name: bootstrap-xmpp-user
+      containers:
+        - name: prosody
           image: "{{ .Values.prosody.image.repository }}:{{ .Values.prosody.image.tag }}"
           imagePullPolicy: {{ .Values.prosody.image.pullPolicy }}
-          command:
-            - /bin/sh
-            - -ec
-            - |
-              domain_store="$(printf '%s' "${XMPP_DOMAIN}" | sed 's/\./%2e/g')"
-              mkdir -p "/var/lib/prosody/${domain_store}/accounts"
-              jid="${XMPP_USERNAME}@${XMPP_DOMAIN}"
-              if printf '%s\n%s\n' "${XMPP_PASSWORD}" "${XMPP_PASSWORD}" | prosodyctl adduser "${jid}" >/tmp/prosody-user.log 2>&1; then
-                cat /tmp/prosody-user.log
-                exit 0
-              fi
-              if grep -q "already exists" /tmp/prosody-user.log; then
-                printf '%s\n%s\n' "${XMPP_PASSWORD}" "${XMPP_PASSWORD}" | prosodyctl passwd "${jid}"
-                exit 0
-              fi
-              cat /tmp/prosody-user.log >&2
-              exit 1
+          lifecycle:
+            postStart:
+              exec:
+                command:
+                  - /bin/sh
+                  - -ec
+                  - |
+                    jid="${XMPP_USERNAME}@${XMPP_DOMAIN}"
+                    attempt=0
+                    while [ "$attempt" -lt 60 ]; do
+                      if printf '%s\n%s\n' "$XMPP_PASSWORD" "$XMPP_PASSWORD" | prosodyctl adduser "$jid" >/tmp/prosody-user.log 2>&1; then
+                        exit 0
+                      fi
+                      if grep -Eqi '(already exists|user exists)' /tmp/prosody-user.log; then
+                        printf '%s\n%s\n' "$XMPP_PASSWORD" "$XMPP_PASSWORD" | prosodyctl passwd "$jid"
+                        exit 0
+                      fi
+                      attempt=$((attempt + 1))
+                      sleep 2
+                    done
+                    cat /tmp/prosody-user.log >&2
+                    exit 1
           env:
             - name: XMPP_DOMAIN
               value: {{ .Values.xmpp.domain | quote }}
@@ -90,19 +96,6 @@ spec:
                 secretKeyRef:
                   name: {{ include "slidge-instagram.authSecretName" . }}
                   key: xmpp-password
-          volumeMounts:
-            - name: prosody-config-rendered
-              mountPath: /etc/prosody/prosody.cfg.lua
-              subPath: prosody.cfg.lua
-            - name: prosody-data
-              mountPath: /var/lib/prosody
-            - name: prosody-tls
-              mountPath: /etc/prosody/tls
-              readOnly: true
-      containers:
-        - name: prosody
-          image: "{{ .Values.prosody.image.repository }}:{{ .Values.prosody.image.tag }}"
-          imagePullPolicy: {{ .Values.prosody.image.pullPolicy }}
           ports:
             - name: xmpp-c2s
               containerPort: {{ .Values.xmpp.c2sPort }}
