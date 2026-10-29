@@ -21,6 +21,10 @@ spec:
         {{- include "slidge-instagram.selectorLabels" . | nindent 8 }}
         app.kubernetes.io/component: bridge
     spec:
+      {{- with .Values.bridge.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       securityContext:
         runAsUser: 10000
         runAsGroup: 10000
