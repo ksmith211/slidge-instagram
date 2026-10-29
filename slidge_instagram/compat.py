@@ -11,8 +11,8 @@ from mautrix.types import JSON
 from mautrix.types.util.serializable_attrs import _dict_to_attrs
 
 _PATCHED = False
-DEFAULT_INSTAGRAM_APP_VERSION = "448.0.0.0.20"
-DEFAULT_INSTAGRAM_APP_VERSION_CODE = "1065560286"
+DEFAULT_INSTAGRAM_APP_VERSION = "449.0.0.0.45"
+DEFAULT_INSTAGRAM_APP_VERSION_CODE = "385503583"
 DEFAULT_INSTAGRAM_FB_APP_ID = "567067343352427"
 DEFAULT_INSTAGRAM_BLOKS_VERSION_ID = (
     "0bc46a03e177bfc9bc8d611918815acf248fa9c77754d807d6a5951dc9ce9432"
@@ -63,23 +63,26 @@ def _patched_challenge_context_parse_json(cls, data: object) -> ChallengeContext
 
 def upgrade_android_state(state: object) -> object:
     app = getattr(state, "application", None)
-    if (
-        app is not None
-        and app.APP_VERSION == INSTAGRAM_APP_VERSION
-        and app.APP_VERSION_CODE == INSTAGRAM_APP_VERSION_CODE
+    if app is None or any(
+        (
+            app.APP_VERSION != INSTAGRAM_APP_VERSION,
+            app.APP_VERSION_CODE != INSTAGRAM_APP_VERSION_CODE,
+            app.FACEBOOK_ANALYTICS_APPLICATION_ID != INSTAGRAM_FB_APP_ID,
+            app.BLOKS_VERSION_ID != INSTAGRAM_BLOKS_VERSION_ID,
+            app.CAPABILITIES != INSTAGRAM_CAPABILITIES,
+        )
     ):
-        return state
-    setattr(
-        state,
-        "application",
-        AndroidApplication(
-            APP_VERSION=INSTAGRAM_APP_VERSION,
-            APP_VERSION_CODE=INSTAGRAM_APP_VERSION_CODE,
-            FACEBOOK_ANALYTICS_APPLICATION_ID=INSTAGRAM_FB_APP_ID,
-            BLOKS_VERSION_ID=INSTAGRAM_BLOKS_VERSION_ID,
-            CAPABILITIES=INSTAGRAM_CAPABILITIES,
-        ),
-    )
+        setattr(
+            state,
+            "application",
+            AndroidApplication(
+                APP_VERSION=INSTAGRAM_APP_VERSION,
+                APP_VERSION_CODE=INSTAGRAM_APP_VERSION_CODE,
+                FACEBOOK_ANALYTICS_APPLICATION_ID=INSTAGRAM_FB_APP_ID,
+                BLOKS_VERSION_ID=INSTAGRAM_BLOKS_VERSION_ID,
+                CAPABILITIES=INSTAGRAM_CAPABILITIES,
+            ),
+        )
     device = getattr(state, "device", None)
     if device is not None:
         setattr(device, "descriptor", INSTAGRAM_DEVICE_DESCRIPTOR)
