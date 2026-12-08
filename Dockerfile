@@ -1,3 +1,10 @@
+FROM golang:1.26-bookworm AS meta-builder
+WORKDIR /build
+COPY instagram_backend/go.mod instagram_backend/go.sum ./
+RUN go mod download
+COPY instagram_backend/*.go ./
+RUN CGO_ENABLED=0 go build -o /instagram-backend .
+
 FROM ghcr.io/astral-sh/uv:python3.12-bookworm-slim AS builder
 
 RUN apt-get update \
@@ -42,5 +49,6 @@ WORKDIR /var/lib/slidge
 USER slidge
 
 COPY --from=builder /venv /venv
+COPY --from=meta-builder /instagram-backend /usr/local/bin/instagram-backend
 
 ENTRYPOINT ["slidge-instagram"]

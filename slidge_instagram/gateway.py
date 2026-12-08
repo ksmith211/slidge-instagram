@@ -8,7 +8,8 @@ WELCOME_MESSAGE = (
 )
 
 REGISTRATION_INSTRUCTIONS = (
-    "Register with your Instagram username and password. If your account uses TOTP or SMS 2FA, "
+    "Enter Instagram cookies as JSON to use the experimental new transport, or register with "
+    "your Instagram username and password for the legacy transport. If your account uses 2FA, "
     "you can also provide a code up front; otherwise the bridge will prompt you with follow-up "
     "commands if Instagram asks for extra verification."
 )
@@ -29,8 +30,20 @@ class Gateway(BaseGateway):
     REGISTRATION_INSTRUCTIONS = REGISTRATION_INSTRUCTIONS
     WELCOME_MESSAGE = WELCOME_MESSAGE
     REGISTRATION_FIELDS = [
-        FormField(var="username", label="Instagram username", required=True),
-        FormField(var="password", label="Instagram password", required=True, private=True),
+        FormField(
+            var="login_mode", label="Login method", type="list-single", value="legacy",
+            required=False, options=[
+                {"label": "Instagram Android (experimental)", "value": "native"},
+                {"label": "Browser cookies (experimental)", "value": "cookies"},
+                {"label": "Legacy Android", "value": "legacy"},
+            ],
+        ),
+        FormField(var="username", label="Instagram username", required=False),
+        FormField(var="password", label="Instagram password", required=False, private=True),
+        FormField(
+            var="cookies", label="Instagram cookies JSON (experimental)",
+            required=False, private=True,
+        ),
         FormField(var="two_factor_code", label="2FA code (optional)", required=False),
         FormField(
             var="two_factor_method",
@@ -50,7 +63,23 @@ class Gateway(BaseGateway):
 
     async def validate(self, user_jid, registration_form):
         username = (registration_form.get("username") or "").strip()
-        password = (registration_form.get("password") or "").strip()
+        password = registration_form.get("password") or ""
+        if (registration_form.get("login_mode") == "cookies"
+                and not registration_form.get("cookies")):
+            raise ValueError("Instagram cookies are required for cookie login")
+        if registration_form.get("cookies"):
+            import json
+
+            try:
+                cookies = json.loads(registration_form["cookies"])
+            except (TypeError, ValueError) as exc:
+                raise ValueError("Instagram cookies must be a JSON object") from exc
+            if not isinstance(cookies, dict) or any(
+                not isinstance(cookies.get(key), str) or not cookies[key]
+                for key in ("sessionid", "csrftoken", "ds_user_id")
+            ):
+                raise ValueError("Instagram cookies need sessionid, csrftoken, and ds_user_id")
+            return
         if not username:
             raise ValueError("Instagram username is required")
         if not password:

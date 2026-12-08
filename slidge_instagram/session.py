@@ -57,7 +57,7 @@ from slidge.util.types import (
 )
 from slixmpp.exceptions import XMPPError
 
-from . import config
+from . import config, meta_session
 from .compat import upgrade_android_state
 from .contact import Contact, Roster
 from .group import MUC, Bookmarks, Participant
@@ -147,6 +147,11 @@ class Session(BaseSession[str, Recipient]):
         self._listen_task: asyncio.Task[Any] | None = None
         self._mqtt_connected: asyncio.Future[None] | None = None
         self._manual_disconnect = False
+        self.meta_backend = None
+        self.native_login_backend = None
+        self._meta_events_task = None
+        self._meta_message_times = {}
+        self._meta_message_threads = {}
 
     @property
     def _module_data(self) -> dict[str, Any]:
@@ -335,6 +340,30 @@ class Session(BaseSession[str, Recipient]):
             await api.http.close()
 
     async def login(self) -> str:
+        if (self.user.registration_form.get("cookies")
+                or self.user.registration_form.get("login_mode") == "native"):
+            if (self.user.registration_form.get("login_mode") == "native"
+                    and not self._module_data.get("meta_session")):
+                raise XMPPError(
+                    "not-authorized", "Use the `instagram-login` command to complete sign-in."
+                )
+            if self.meta_backend is not None:
+                await self.logout()
+            self._manual_disconnect = False
+            result = await meta_session.login(self)
+            try:
+                checkpoint = self._module_data.get("meta_checkpoint") or {}
+                if checkpoint.get("account_id") != self.instagram_pk:
+                    checkpoint = {}
+                await self.meta_backend.call("connect", checkpoint)
+                self._meta_events_task = self.create_task(
+                    meta_session.listen(self), name="instagram-meta-events"
+                )
+            except Exception:
+                await self.meta_backend.close()
+                self.meta_backend = None
+                raise
+            return result
         if self.client is not None:
             await self.logout()
 
@@ -366,6 +395,20 @@ class Session(BaseSession[str, Recipient]):
 
     async def logout(self) -> None:
         self._manual_disconnect = True
+        if self.native_login_backend is not None:
+            await self.native_login_backend.close()
+            self.native_login_backend = None
+        if self._meta_events_task is not None:
+            self._meta_events_task.cancel()
+            self._meta_events_task = None
+        if self.meta_backend is not None:
+            try:
+                saved = await self.meta_backend.call("get_session")
+                self.legacy_module_data_set({**self._module_data, "meta_session": saved})
+            except Exception:
+                self.log.warning("Failed to save Instagram session on logout", exc_info=True)
+            await self.meta_backend.close()
+            self.meta_backend = None
         if self.mqtt is not None:
             self.mqtt.disconnect()
         if self._listen_task is not None:
@@ -469,10 +512,10 @@ class Session(BaseSession[str, Recipient]):
 
     async def _authenticate(self, api: AndroidAPI) -> BaseResponseUser:
         username = (self.user.registration_form.get("username") or "").strip()
-        password = (self.user.registration_form.get("password") or "").strip()
-        supplied_2fa = (self.user.registration_form.get("two_factor_code") or "").strip() or cast(
-            str | None, self.auth_inputs.get("two_factor_code")
-        )
+        password = self.user.registration_form.get("password") or ""
+        supplied_2fa = cast(str | None, self.auth_inputs.get("two_factor_code")) or (
+            self.user.registration_form.get("two_factor_code") or ""
+        ).strip()
         supplied_2fa_is_totp = bool(
             self.auth_inputs.get(
                 "two_factor_is_totp",
@@ -487,6 +530,19 @@ class Session(BaseSession[str, Recipient]):
             pass
         except IGChallengeError as exc:
             return await self._resolve_challenge(api, exc, supplied_challenge)
+
+        pending = self.pending_auth
+        if pending and pending.get("type") == "two_factor" and supplied_2fa:
+            await self._submit_two_factor(
+                api, username, pending["identifier"], supplied_2fa, supplied_2fa_is_totp
+            )
+            try:
+                user = await api.current_user()
+            except IGChallengeError as exc:
+                return await self._resolve_challenge(api, exc, supplied_challenge)
+            self._set_pending_auth(None)
+            self._set_auth_inputs(None)
+            return user.user
 
         await api.get_mobile_config()
         try:
@@ -507,20 +563,9 @@ class Session(BaseSession[str, Recipient]):
                     "not-authorized",
                     "Instagram requires two-factor authentication. Use the `2fa` command.",
                 ) from exc
-            try:
-                await api.two_factor_login(
-                    username,
-                    code=supplied_2fa,
-                    identifier=info.two_factor_identifier,
-                    is_totp=supplied_2fa_is_totp,
-                )
-            except (IGBad2FACodeError, IGResponseError) as code_exc:
-                self._pop_auth_input("two_factor_code", None)
-                self._pop_auth_input("two_factor_is_totp", None)
-                raise XMPPError(
-                    "not-authorized",
-                    f"Instagram rejected the 2FA code: {code_exc}",
-                ) from code_exc
+            await self._submit_two_factor(
+                api, username, info.two_factor_identifier, supplied_2fa, supplied_2fa_is_totp
+            )
         except (IGLoginBadPasswordError, IGLoginInvalidCredentialsError) as exc:
             raise XMPPError(
                 "not-authorized",
@@ -538,6 +583,18 @@ class Session(BaseSession[str, Recipient]):
         self._set_pending_auth(None)
         self._set_auth_inputs(None)
         return user.user
+
+    async def _submit_two_factor(
+        self, api: AndroidAPI, username: str, identifier: str, code: str, is_totp: bool
+    ) -> None:
+        try:
+            await api.two_factor_login(
+                username, code=code, identifier=identifier, is_totp=is_totp
+            )
+        except (IGBad2FACodeError, IGResponseError) as exc:
+            self._pop_auth_input("two_factor_code", None)
+            self._pop_auth_input("two_factor_is_totp", None)
+            raise XMPPError("not-authorized", f"Instagram rejected the 2FA code: {exc}") from exc
 
     async def _resolve_challenge(
         self,
@@ -594,6 +651,10 @@ class Session(BaseSession[str, Recipient]):
             self._direct_threads[counterpart.pk] = thread.thread_id
 
     async def sync_inbox(self, force: bool = False) -> list[Thread]:
+        if self.meta_backend is not None:
+            if self._synced_inbox and not force:
+                return list(self._threads.values())
+            return await meta_session.sync(self)
         if self.client is None:
             raise XMPPError("not-authorized", "You are not logged in to Instagram.")
 
@@ -652,6 +713,8 @@ class Session(BaseSession[str, Recipient]):
         return await self.backfill_thread_history(thread_id)
 
     async def backfill_thread_history(self, thread_id: str) -> int:
+        if getattr(self, "meta_backend", None) is not None:
+            return await meta_session.backfill(self, thread_id)
         if self.client is None or config.CONTACT_HISTORY_LIMIT <= 0:
             return 0
         if thread_id in self.history_synced_threads:
@@ -1196,6 +1259,12 @@ class Session(BaseSession[str, Recipient]):
         link_previews: list[LinkPreview] | tuple[()] = (),
         mentions: list[Mention] | None = None,
     ) -> str | None:
+        if self.meta_backend is not None:
+            if mentions:
+                raise XMPPError(
+                    "feature-not-implemented", "Instagram mentions are not supported yet."
+                )
+            return await meta_session.send_text(self, chat, text, reply_to_msg_id)
         if self.mqtt is None:
             raise XMPPError("recipient-unavailable", "Instagram realtime connection is not ready.")
         thread_id = await self._thread_id_for_recipient(chat)
@@ -1228,6 +1297,8 @@ class Session(BaseSession[str, Recipient]):
         reply_to: AnyContact | Participant | None = None,
         thread: str | None = None,
     ) -> str | None:
+        if self.meta_backend is not None:
+            return await meta_session.send_file(self, chat, url, http_response, reply_to_msg_id)
         if self.client is None:
             raise XMPPError("not-authorized", "You are not logged in to Instagram.")
         thread_id = await self._thread_id_for_recipient(chat)
@@ -1316,6 +1387,9 @@ class Session(BaseSession[str, Recipient]):
         return None
 
     async def on_composing(self, chat: Recipient, thread: str | None = None) -> None:
+        if self.meta_backend is not None:
+            await meta_session.typing(self, chat, True)
+            return
         if self.mqtt is None:
             return
         await self.mqtt.indicate_activity(
@@ -1324,6 +1398,9 @@ class Session(BaseSession[str, Recipient]):
         )
 
     async def on_paused(self, chat: Recipient, thread: str | None = None) -> None:
+        if self.meta_backend is not None:
+            await meta_session.typing(self, chat, False)
+            return
         if self.mqtt is None:
             return
         await self.mqtt.indicate_activity(
@@ -1337,6 +1414,9 @@ class Session(BaseSession[str, Recipient]):
         legacy_msg_id: str,
         thread: str | None = None,
     ) -> None:
+        if self.meta_backend is not None:
+            await meta_session.mark_read(self, chat, legacy_msg_id)
+            return
         if self.mqtt is None:
             return
         await self.mqtt.mark_seen(await self._thread_id_for_recipient(chat), legacy_msg_id)
@@ -1351,6 +1431,12 @@ class Session(BaseSession[str, Recipient]):
         link_previews: list[LinkPreview] | tuple[()] = (),
         mentions: list[Mention] | None = None,
     ) -> str | None:
+        if self.meta_backend is not None:
+            if mentions:
+                raise XMPPError(
+                    "feature-not-implemented", "Instagram mentions are not supported yet."
+                )
+            return await meta_session.edit_text(self, chat, legacy_msg_id, text)
         if not config.EXPERIMENTAL_EDITS:
             raise XMPPError(
                 "feature-not-implemented",
@@ -1381,6 +1467,9 @@ class Session(BaseSession[str, Recipient]):
         emojis: list[str],
         thread: str | None = None,
     ) -> None:
+        if self.meta_backend is not None:
+            await meta_session.react(self, chat, legacy_msg_id, emojis)
+            return
         if self.mqtt is None:
             raise XMPPError("recipient-unavailable", "Instagram realtime connection is not ready.")
         reaction_status = ReactionStatus.DELETED if not emojis else ReactionStatus.CREATED
@@ -1402,6 +1491,9 @@ class Session(BaseSession[str, Recipient]):
         legacy_msg_id: str,
         thread: str | None = None,
     ) -> None:
+        if self.meta_backend is not None:
+            await meta_session.unsend(self, chat, legacy_msg_id)
+            return
         if self.client is None:
             raise XMPPError("not-authorized", "You are not logged in to Instagram.")
         await self.client.delete_item(await self._thread_id_for_recipient(chat), legacy_msg_id)

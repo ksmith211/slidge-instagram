@@ -26,3 +26,6 @@ EXPERIMENTAL_EDITS = True
 EXPERIMENTAL_EDITS__DOC = (
     "Use the best-effort Instagram edit path. This is based on reverse-engineered behavior."
 )
+
+META_BACKEND_BINARY = "instagram-backend"
+META_BACKEND_BINARY__DOC = "Path to the experimental current Instagram protocol backend."

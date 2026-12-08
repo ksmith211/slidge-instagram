@@ -64,6 +64,12 @@ class MUC(LegacyMUC[str, str, Participant, int]):
         name: str | None,
         description: str | None,
     ) -> None:
+        if getattr(self.session, "meta_backend", None) is not None and name and description is None:
+            await self.session.meta_backend.call("set_group_title", {
+                "thread_id": self.legacy_id, "title": name,
+            })
+            self.name = name
+            return
         raise XMPPError(
             "feature-not-implemented",
             "Changing Instagram group metadata is not implemented in this bridge.",
@@ -103,6 +109,8 @@ class Bookmarks(LegacyBookmarks[str, MUC]):
             muc = await self.by_legacy_id(thread.thread_id)
             await muc.update_info()
             await muc.add_to_bookmarks()
+            if getattr(self.session, "meta_backend", None) is not None:
+                await self.session.backfill_thread_history(thread.thread_id)
 
     async def legacy_id_to_jid_username(self, legacy_id: str) -> str:
         return _jid_localpart_for_thread(legacy_id)

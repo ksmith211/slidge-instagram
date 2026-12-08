@@ -13,6 +13,27 @@ It is designed for local testing first:
 
 ## Current Scope
 
+An **experimental** current-protocol path is available through the optional `cookies`
+registration field. Provide a JSON object containing `sessionid`, `csrftoken`, and
+`ds_user_id` from an Instagram web session; `mid` and `ig_did` may also be provided.
+These cookies grant access to the account and are stored in the bridge database.
+The Docker image builds the required `instagram-backend` executable. For local use,
+build it with `cd instagram_backend && go build -o instagram-backend .` and place it
+on `PATH`, or set the slidge `META_BACKEND_BINARY` configuration value.
+
+This path currently supports initial inbox metadata, limited recent history, text,
+outgoing edits, retractions, reactions, typing, and some incoming realtime events.
+Incoming attachments are supported when Instagram provides a direct media URL.
+The transport also attempts outgoing uploads up to 16 MiB and read receipts for messages
+seen during the current session. Recent history is paginated up to the configured
+limit; incoming read receipts also depend on the message being in the current session's
+cache. Processed realtime batches now have persisted sequence checkpoints, but
+automatic recovery from an expired checkpoint is not yet supported. Select the
+experimental Android login method and run `instagram-login` for supported native
+sign-in steps. Image challenges are included in the form as data URIs and require
+client support; other interactive challenges may require browser cookies. None of
+these new paths has been tested against a live Instagram account.
+
 This bridge targets the same core user-facing features people normally expect from an Instagram DM bridge:
 
 - 1:1 DMs
