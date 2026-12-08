@@ -1,4 +1,5 @@
 FROM golang:1.26-bookworm AS meta-builder
+ENV GOEXPERIMENT=jsonv2
 WORKDIR /build
 COPY instagram_backend/go.mod instagram_backend/go.sum ./
 RUN go mod download

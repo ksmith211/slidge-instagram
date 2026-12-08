@@ -38,6 +38,7 @@ test-instagram-backend:
   variables:
     GOCACHE: "$CI_PROJECT_DIR/.cache/go-build"
     GOPATH: "$CI_PROJECT_DIR/.cache/go"
+    GOEXPERIMENT: jsonv2
   cache:
     key: "go-1.26"
     paths:
@@ -51,7 +52,7 @@ test-instagram-backend:
 test-helm:
   stage: test
   image:
-    name: alpine/helm:3.17.4
+    name: alpine/k8s:1.31.1
     entrypoint: [""]
   script:
     - helm lint ./helm/slidge-instagram
