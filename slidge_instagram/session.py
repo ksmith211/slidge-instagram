@@ -530,6 +530,10 @@ class Session(BaseSession[str, Recipient]):
             pass
         except IGChallengeError as exc:
             return await self._resolve_challenge(api, exc, supplied_challenge)
+        except IGResponseError as exc:
+            self.log.warning(
+                "Instagram current-user preflight failed; retrying login", exc_info=exc
+            )
 
         pending = self.pending_auth
         if pending and pending.get("type") == "two_factor" and supplied_2fa:

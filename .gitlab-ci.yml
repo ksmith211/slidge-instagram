@@ -32,6 +32,32 @@ test:
     - .venv/bin/ruff check .
     - .venv/bin/pytest -q
 
+test-instagram-backend:
+  stage: test
+  image: golang:1.26-bookworm
+  variables:
+    GOCACHE: "$CI_PROJECT_DIR/.cache/go-build"
+    GOPATH: "$CI_PROJECT_DIR/.cache/go"
+  cache:
+    key: "go-1.26"
+    paths:
+      - .cache/go-build
+      - .cache/go/pkg/mod
+  script:
+    - cd instagram_backend
+    - go test ./...
+    - CGO_ENABLED=0 go build -o /tmp/instagram-backend .
+
+test-helm:
+  stage: test
+  image:
+    name: alpine/helm:3.17.4
+    entrypoint: [""]
+  script:
+    - helm lint ./helm/slidge-instagram
+    - helm template slidge-instagram ./helm/slidge-instagram -n slidge > /dev/null
+    - helm template slidge-instagram ./helm/slidge-instagram -n slidge -f helm/slidge-instagram/values.example.yaml > /dev/null
+
 publish-image:
   stage: publish
   image:
@@ -39,6 +65,8 @@ publish-image:
     entrypoint: [""]
   needs:
     - test
+    - test-instagram-backend
+    - test-helm
   before_script:
     - mkdir -p ~/.docker
     - echo "{\"auths\":{\"$CI_REGISTRY\":{\"username\":\"$CI_REGISTRY_USER\",\"password\":\"$CI_REGISTRY_PASSWORD\"}}}" > ~/.docker/config.json

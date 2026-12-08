@@ -1,5 +1,9 @@
+import json
 from types import SimpleNamespace
 
+import pytest
+from mauigpapi.http import login as mauigpapi_login
+from mauigpapi.state import AndroidState
 from mauigpapi.state.application import AndroidApplication
 from mauigpapi.types.challenge import ChallengeContext
 from mauigpapi.types.login import LoginResponseUser
@@ -46,5 +50,25 @@ def test_upgrade_android_state_refreshes_application_profile() -> None:
 
     upgrade_android_state(state)
 
+    assert state.application.APP_VERSION == INSTAGRAM_APP_VERSION
+    assert state.application.APP_VERSION_CODE == INSTAGRAM_APP_VERSION_CODE
+
+
+def test_login_country_code_patch_does_not_change_global_json() -> None:
+    payload = [{"country_code": "1", "source": "default"}]
+    assert json.loads(mauigpapi_login.json.dumps(payload))[0]["source"] == ["default"]
+    assert json.loads(json.dumps(payload))[0]["source"] == "default"
+
+
+@pytest.mark.asyncio
+async def test_upgrade_android_state_normalizes_saved_device_profile() -> None:
+    state = AndroidState()
+    state.device.generate("saved-user")
+    upgrade_android_state(state)
+    state.device.descriptor = "33/13; 420dpi; 1080x2219; Google/google; Pixel 6; oriole; oriole"
+
+    upgrade_android_state(state)
+
+    assert "Pixel 8 Pro" in state.user_agent
     assert state.application.APP_VERSION == INSTAGRAM_APP_VERSION
     assert state.application.APP_VERSION_CODE == INSTAGRAM_APP_VERSION_CODE

@@ -21,6 +21,10 @@ spec:
         {{- include "slidge-instagram.selectorLabels" . | nindent 8 }}
         app.kubernetes.io/component: bridge
     spec:
+      {{- with .Values.bridge.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       securityContext:
         runAsUser: 10000
         runAsGroup: 10000
@@ -79,6 +83,8 @@ spec:
               value: {{ ternary "1" "0" .Values.bridge.debug | quote }}
             - name: SLIDGE_CONTACT_HISTORY_LIMIT
               value: {{ .Values.bridge.contactHistoryLimit | quote }}
+            - name: SLIDGE_META_BACKEND_BINARY
+              value: {{ .Values.bridge.metaBackendBinary | quote }}
           {{- with .Values.bridge.extraEnv }}
             {{- toYaml . | nindent 12 }}
           {{- end }}

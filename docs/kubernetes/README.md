@@ -1,17 +1,15 @@
 # Kubernetes Deployment
 
-This repository includes a Helm chart at `helm/slidge-instagram` for deploying the bridge on Kubernetes.
+This repository now includes a Helm chart at `helm/slidge-instagram` for deploying the bridge on Kubernetes.
 
 ## Connection Model
 
 - Use `5222` with STARTTLS for normal XMPP clients. This is the primary client path.
 - Use `443` only for clients that support XMPP over BOSH or WebSocket.
 - The chart exposes both:
-  - `chat.example.com:5222` through an ingress-nginx TCP service mapping
-  - `https://chat.example.com/http-bind`
-  - `wss://chat.example.com/xmpp-websocket`
-
-Replace `chat.example.com` with your XMPP domain or gateway host.
+  - `instagram.jenseits.link:5222` through `ingress-nginx` TCP services
+  - `https://instagram.jenseits.link/http-bind`
+  - `wss://instagram.jenseits.link/xmpp-websocket`
 
 ## Chart Install
 
@@ -21,13 +19,14 @@ Example install into the `slidge` namespace with explicit XMPP credentials:
 helm upgrade --install slidge-instagram ./helm/slidge-instagram \
   -n slidge \
   --create-namespace \
-  --set-string xmpp.domain=chat.example.com \
-  --set-string ingress.host=chat.example.com \
+  --set-string xmpp.domain=instagram.jenseits.link \
+  --set-string ingress.host=instagram.jenseits.link \
   --set-string auth.username='choose-a-long-random-username' \
   --set-string auth.password='choose-a-long-random-password' \
   --set-string auth.componentSecret='choose-a-long-random-component-secret' \
-  --set-string image.repository='ghcr.io/your-org/slidge-instagram' \
-  --set-string image.tag='latest'
+  --set-string image.repository='registry.jenseits.link/vsphere/slidge-instagram' \
+  --set-string image.tag='latest' \
+  --set-string image.pullSecrets[0].name='slidge-instagram-registry'
 ```
 
 If you omit `auth.username`, `auth.password`, or `auth.componentSecret`, the chart generates them and keeps them in the `slidge-instagram-auth` secret.
@@ -41,16 +40,17 @@ kubectl -n slidge get secret slidge-instagram-auth -o jsonpath='{.data.xmpp-pass
 
 ## Private Registry Pull Secret
 
-If your image repository is private, provide a pull secret with at least image pull access.
+The bridge image is expected to come from the GitLab registry and that registry is private.
+You need a credential with at least `read_registry`.
 
 Create a pull secret:
 
 ```bash
 kubectl create secret docker-registry slidge-instagram-registry \
   -n slidge \
-  --docker-server=ghcr.io \
-  --docker-username='<registry username>' \
-  --docker-password='<registry token>'
+  --docker-server=registry.jenseits.link \
+  --docker-username='<gitlab username or deploy token username>' \
+  --docker-password='<PAT or deploy token with read_registry>'
 ```
 
 Then set:
@@ -66,25 +66,33 @@ helm upgrade --install slidge-instagram ./helm/slidge-instagram \
   -n slidge \
   --create-namespace \
   --set-string image.registryAuth.enabled=true \
-  --set-string image.registryAuth.server='ghcr.io' \
-  --set-string image.registryAuth.username='<registry username>' \
-  --set-string image.registryAuth.password='<registry token>'
+  --set-string image.registryAuth.server='registry.jenseits.link' \
+  --set-string image.registryAuth.username='<deploy token username>' \
+  --set-string image.registryAuth.password='<deploy token or PAT with read_registry>'
 ```
+
+If a pod reports `401 Unauthorized`, check the secret name, registry address,
+credential validity, and `read_registry` permission.
+
+The CI pipeline publishes `latest` for the default branch and immutable
+`sha-<short commit>` tags. Set `image.tag` to a specific SHA tag for repeatable
+deployments. The image includes the Instagram protocol backend at the path set by
+`bridge.metaBackendBinary`; `bridge.nodeSelector` can pin the pod to suitable nodes.
 
 ## Client Test Targets
 
 Once the bridge image pulls successfully:
 
 - Direct XMPP:
-  - JID: `<username>@chat.example.com`
-  - Host: `chat.example.com`
+  - JID: `<username>@instagram.jenseits.link`
+  - Host: `instagram.jenseits.link`
   - Port: `5222`
   - Security: STARTTLS
 - HTTPS transport:
-  - BOSH: `https://chat.example.com/http-bind`
-  - WebSocket: `wss://chat.example.com/xmpp-websocket`
+  - BOSH: `https://instagram.jenseits.link/http-bind`
+  - WebSocket: `wss://instagram.jenseits.link/xmpp-websocket`
 - Bridge service to browse/register in the client:
-  - `slidge.chat.example.com`
+  - `slidge.instagram.jenseits.link`
 
 ## Upload Size Limits
 

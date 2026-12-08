@@ -1,9 +1,9 @@
 xmpp:
-  domain: chat.example.com
+  domain: instagram.jenseits.link
 
 ingress:
-  host: chat.example.com
-  publicUrl: https://chat.example.com/
+  host: instagram.jenseits.link
+  publicUrl: https://instagram.jenseits.link/
   proxyBodySize: 100m
 
 auth:
@@ -12,13 +12,13 @@ auth:
   componentSecret: change-this-to-a-long-random-component-secret
 
 image:
-  repository: ghcr.io/your-org/slidge-instagram
+  repository: registry.jenseits.link/vsphere/slidge-instagram
   tag: latest
   pullSecrets:
     - name: slidge-instagram-registry
   registryAuth:
     enabled: false
-    server: ghcr.io
+    server: registry.jenseits.link
     username: gitlab-deploy-token-username
     password: gitlab-deploy-token-password
 

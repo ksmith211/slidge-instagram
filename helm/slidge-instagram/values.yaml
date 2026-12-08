@@ -2,14 +2,14 @@ nameOverride: ""
 fullnameOverride: ""
 
 image:
-  repository: ghcr.io/your-org/slidge-instagram
+  repository: registry.jenseits.link/vsphere/slidge-instagram
   tag: latest
-  pullPolicy: IfNotPresent
+  pullPolicy: Always
   pullSecrets: []
   registryAuth:
     enabled: false
     secretName: ""
-    server: ghcr.io
+    server: registry.jenseits.link
     username: ""
     password: ""
     email: ""
@@ -25,18 +25,20 @@ prosody:
   httpFileShareSizeLimitBytes: 104857600
   persistence:
     enabled: true
-    storageClass: 
+    storageClass: hdd-sc
     size: 8Gi
     accessModes:
       - ReadWriteOnce
   resources: {}
 
 bridge:
+  nodeSelector: {}
   debug: false
   contactHistoryLimit: 20
+  metaBackendBinary: /usr/local/bin/instagram-backend
   persistence:
     enabled: true
-    storageClass: 
+    storageClass: hdd-sc
     size: 8Gi
     accessModes:
       - ReadWriteOnce
@@ -50,7 +52,7 @@ auth:
   componentSecret: ""
 
 xmpp:
-  domain: chat.example.com
+  domain: instagram.jenseits.link
   componentSubdomain: slidge
   uploadSubdomain: upload
   c2sPort: 5222
@@ -60,13 +62,13 @@ xmpp:
 tls:
   enabled: true
   clusterIssuer: letsencrypt-prod
-  secretName: slidge-instagram-tls
+  secretName: instagram-jenseits-link-tls
   bootstrapSelfSigned: true
 
 ingress:
   enabled: true
   className: nginx
-  host: chat.example.com
+  host: instagram.jenseits.link
   publicUrl: ""
   proxyBodySize: 100m
   annotations: {}
